@@ -146,6 +146,7 @@ class Transpiler:
         self.voice_refs: set[int] = set()
         self.bgm_refs: set[int] = set()
         self.se_refs: set[int] = set()
+        self.movie_refs: set[str] = set()
         self.msg_counter = 0
         self.pending_menu: list[str] | None = None
 
@@ -230,6 +231,19 @@ class Transpiler:
             self.se_refs.add(nums[0])
             self.emit(f'play sound "se/{nums[0]}.ogg"')
 
+    def tr_movie(self, c: CodeLine):
+        """MOVIE(文件名) → renpy.movie_cutscene()
+
+        影片按语言分版本: AIR_OP_A(日) / AIR_OP_A_EN(英) / AIR_OP_A_ZC(中)
+        """
+        name = next((a for a in c.args if isinstance(a, str)), None)
+        if not name:
+            return
+        suffix = {"en": "_EN", "zh": "_ZC"}.get(self.lang, "")
+        path = f"movie/{name}{suffix}.mp4"
+        self.movie_refs.add(path)
+        self.emit(f'$ renpy.movie_cutscene("{path}")')
+
     def tr_jump(self, c: CodeLine):
         for a in c.args:
             if isinstance(a, tuple) and a[0] == "jump":
@@ -294,6 +308,8 @@ class Transpiler:
                 self.tr_bgm(c)
             elif c.op == "SE":
                 self.tr_se(c)
+            elif c.op == "MOVIE":
+                self.tr_movie(c)
             elif c.op in ("GOTO", "JUMP"):
                 self.tr_jump(c)
             elif c.op == "IFN":

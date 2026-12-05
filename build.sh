@@ -180,6 +180,10 @@ PY
     done
     mkdir -p "$GAME/movie"
     cp -rn "$TOOLS/out/assets/movie/"* "$GAME/movie/" 2>/dev/null || true
+
+    # 只保留日文版影片：_EN / _ZC 是英/简中版本（共约 26MB），脚本不引用
+    find "$GAME/movie" -maxdepth 1 -name '*_EN.mp4' -delete 2>/dev/null || true
+    find "$GAME/movie" -maxdepth 1 -name '*_ZC.mp4' -delete 2>/dev/null || true
 else
     log "3/5 跳过资产（--skip-assets）"
 fi
