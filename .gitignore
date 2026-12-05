@@ -65,3 +65,12 @@ Thumbs.db
 *.local
 secrets/
 config.local.*
+
+# ── Ren'Py SDK（体积大，CI 里下载）─────────────────────────
+renpy-sdk/
+renpy-sdk.tar.bz2
+
+# ── 运行日志 ───────────────────────────────────────────────
+log.txt
+traceback.txt
+errors.txt

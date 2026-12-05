@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.11"
+  RENPY_VERSION: "8.6.2"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install ruff
+        run: pip install ruff
+
+      - name: Ruff check
+        run: ruff check tools/ tests/
+
+      - name: Ruff format check
+        run: ruff format --check tools/ tests/
+        continue-on-error: true
+
+  test:
+    name: Unit tests (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test dependencies
+        run: |
+          pip install pytest
+          pip install pillow numpy
+
+      - name: Check tests exist
+        id: check
+        run: |
+          if [ -d tests ] && [ -n "$(find tests -name 'test_*.py' -print -quit)" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No tests found, skipping"
+          fi
+
+      - name: Run pytest
+        if: steps.check.outputs.found == 'true'
+        run: python -m pytest tests/ -v --tb=short
+
+  renpy-lint:
+    name: Ren'Py project lint
+    runs-on: ubuntu-latest
+    # 资产不在仓库里，lint 可能因缺图报警；不阻塞合并
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bzip2 libsdl2-2.0-0 libsdl2-image-2.0-0 \
+            libsdl2-mixer-2.0-0 libsdl2-ttf-2.0-0 libgl1 libglu1-mesa \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev \
+            libfreetype6 libfribidi0 libpng16-16 libjpeg-turbo8 || true
+
+      - name: Cache Ren'Py SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: renpy-sdk
+          key: renpy-sdk-${{ env.RENPY_VERSION }}
+
+      - name: Download Ren'Py SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o renpy-sdk.tar.bz2 \
+            "https://www.renpy.org/dl/${{ env.RENPY_VERSION }}/renpy-${{ env.RENPY_VERSION }}-sdk.tar.bz2"
+          mkdir -p renpy-sdk
+          tar xjf renpy-sdk.tar.bz2 -C renpy-sdk --strip-components=1
+          rm -f renpy-sdk.tar.bz2
+
+      - name: Verify SDK
+        run: |
+          chmod +x renpy-sdk/renpy.sh
+          ./renpy-sdk/renpy.sh --version
+
+      - name: Ren'Py lint
+        run: |
+          # 需要一个完整可运行的项目目录；缺资产时 lint 会报警但不应崩溃
+          ./renpy-sdk/renpy.sh "$PWD/game" lint 2>&1 | tee /tmp/renpy-lint.log
+          echo "--- exit: $? ---"
+          # 只把"语法/标签"级错误当失败，缺图缺音算警告
+          if grep -qiE "SyntaxError|is not defined|Duplicate label" /tmp/renpy-lint.log; then
+            echo "::error::Ren'Py found structural errors"
+            exit 1
+          fi
+
+  summary:
+    name: CI summary
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    if: always()
+    steps:
+      - name: Report
+        run: |
+          echo "## CI 结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Job | 结果 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| lint | ${{ needs.lint.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| test | ${{ needs.test.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "> 注意：游戏资产不进仓库，CI 只验证代码正确性。" >> "$GITHUB_STEP_SUMMARY"
