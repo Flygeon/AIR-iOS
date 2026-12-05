@@ -139,7 +139,7 @@ def test_transpiler_message_with_voice():
     t = make_transpiler()
     codes = [S.CodeLine(op="MESSAGE", args=[6673, "@Alice@Hi", "@Alice@Hi", "@Alice@Hi"])]
     out = t.transpile(codes)
-    assert 'voice "voice/6673.ogg"' in out
+    assert 'voice "6673"' in out
 
 
 def test_transpiler_message_no_voice_when_zero():
