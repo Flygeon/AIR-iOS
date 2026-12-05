@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: game-assets
-          key: air-assets-${{ steps.assets.outputs.md5 }}
+          key: air-assets-v2-${{ steps.assets.outputs.md5 }}
 
       - name: Fetch assets from server
         if: steps.asset-cache.outputs.cache-hit != 'true'
