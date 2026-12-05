@@ -85,7 +85,7 @@ jobs:
       - name: Extract assets into game/
         run: |
           tar -xf game-assets/game.tar
-          rm -f game-assets/game.tar
+          # tar 保留在 game-assets/ 里随缓存保存，供后续构建复用
           # tar 里的 .rpyc 是旧编译产物，把 .rpy 时间戳刷新以强制重编译
           find game -name '*.rpy' -exec touch {} +
           test -d game/images || { echo "::error::game/images missing after extract"; exit 1; }
