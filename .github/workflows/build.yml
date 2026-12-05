@@ -116,9 +116,10 @@ jobs:
         run: |
           chmod +x renpy-sdk/renpy.sh
           chmod -R u+x renpy-sdk/lib
-          ./renpy-sdk/renpy.sh launcher ios_create "$PWD/game" "$PWD/ios"
-          ./renpy-sdk/renpy.sh launcher ios_populate "$PWD/game" "$PWD/ios"
-          ls "$PWD/ios"
+          cd renpy-sdk
+          ./renpy.sh launcher ios_create "$GITHUB_WORKSPACE/game" "$GITHUB_WORKSPACE/ios"
+          ./renpy.sh launcher ios_populate "$GITHUB_WORKSPACE/game" "$GITHUB_WORKSPACE/ios"
+          ls "$GITHUB_WORKSPACE/ios"
 
       - name: Build unsigned .app with xcodebuild
         run: |
