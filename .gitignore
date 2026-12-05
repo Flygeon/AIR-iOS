@@ -1,0 +1,67 @@
+# ── 游戏数据（版权资产，绝不提交）────────────────────────────
+AIR-P2P.rar
+extract/
+*.PAK
+*.pak
+*.webm
+*.ogg
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.png
+*.webp
+*.jpg
+*.jpeg
+*.bmp
+*.ttf
+*.otf
+
+# 破解/模拟器文件
+steam_api64.dll
+steam_api64.rne
+steam_emu.ini
+*.rne
+
+# ── 工具与产物 ──────────────────────────────────────────────
+tools/lucksystem
+tools/LuckSystem/
+tools/out/
+tools/*.log
+_meta/
+_meta2/
+extract/
+
+# ── 构建产物 ────────────────────────────────────────────────
+build/
+dist/
+*.rpa
+*.rpyc
+*.rpymc
+.gradle/
+DerivedData/
+xcuserdata/
+*.ipa
+*.app
+
+# ── Python ─────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.python-version
+
+# ── 编辑器 / 系统 ───────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ── 本地配置与密钥 ──────────────────────────────────────────
+.env
+.env.*
+*.local
+secrets/
+config.local.*
