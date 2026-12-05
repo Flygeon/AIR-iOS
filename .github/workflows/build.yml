@@ -86,6 +86,8 @@ jobs:
         run: |
           tar -xf game-assets/game.tar
           rm -f game-assets/game.tar
+          # tar 里的 .rpyc 是旧编译产物，把 .rpy 时间戳刷新以强制重编译
+          find game -name '*.rpy' -exec touch {} +
           test -d game/images || { echo "::error::game/images missing after extract"; exit 1; }
           test -d game/voice || { echo "::error::game/voice missing after extract"; exit 1; }
           echo "images: $(ls game/images | wc -l) files"
