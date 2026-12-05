@@ -1,4 +1,4 @@
-﻿## This file contains options that can be changed to customize your
+## This file contains options that can be changed to customize your
 ## game.
 ##
 ## Lines beginning with two '#' marks are comments, and you shouldn't
@@ -14,7 +14,7 @@
 ##
 ## The _() surrounding the string marks it as eligible for translation.
 
-define config.name = _("Ren'Py 7 Default GUI")
+define config.name = _("AIR")
 
 
 ## Determines if the title given above is shown on the main menu
@@ -39,7 +39,7 @@ define gui.about = _p("""
 ## built distribution. This must be ASCII-only, and must not contain
 ## spaces, colons, or semicolons.
 
-define build.name = "gui"
+define build.name = "AIR"
 
 
 ## Sounds and music ############################################################

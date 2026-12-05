@@ -1,0 +1,167 @@
+name: Build iOS (unsigned)
+
+# 服务器地址/凭据全部存放在 repo Secrets 中，不落明文：
+#   SERVER_HOST     — 服务器地址（日志中自动打码）
+#   SERVER_USER     — SSH 用户
+#   SERVER_SSH_KEY  — SSH 私钥
+#   ASSET_TAR_PATH  — 服务器上资产 tar 的绝对路径
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "game/**"
+      - "tools/**"
+      - ".github/workflows/build.yml"
+
+env:
+  RENPY_VERSION: "8.6.2"
+
+jobs:
+  build:
+    name: Assemble game → unsigned iOS ipa
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify secrets present
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SERVER_SSH_KEY }}
+          TAR: ${{ secrets.ASSET_TAR_PATH }}
+        run: |
+          for v in HOST USER KEY TAR; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret $v is not set"
+              exit 1
+            fi
+          done
+
+      - name: Set up SSH
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          {
+            printf 'Host assetserver\n'
+            printf '  HostName %s\n' "$HOST"
+            printf '  User %s\n' "$USER"
+            printf '  IdentityFile %s\n' "$HOME/.ssh/asset_key"
+            printf '  StrictHostKeyChecking accept-new\n'
+          } > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          printf '%s\n' "$KEY" > ~/.ssh/asset_key
+          chmod 600 ~/.ssh/asset_key
+
+      - name: Resolve asset checksum
+        id: assets
+        env:
+          TAR: ${{ secrets.ASSET_TAR_PATH }}
+        run: |
+          MD5=$(ssh assetserver "md5sum '$TAR'" | awk '{print $1}')
+          echo "md5=$MD5" >> "$GITHUB_OUTPUT"
+
+      - name: Cache game assets
+        id: asset-cache
+        uses: actions/cache@v4
+        with:
+          path: game-assets
+          key: air-assets-${{ steps.assets.outputs.md5 }}
+
+      - name: Fetch assets from server
+        if: steps.asset-cache.outputs.cache-hit != 'true'
+        env:
+          TAR: ${{ secrets.ASSET_TAR_PATH }}
+        run: |
+          mkdir -p game-assets
+          scp -q assetserver:"$TAR" game-assets/game.tar
+
+      - name: Extract assets into game/
+        run: |
+          tar -xf game-assets/game.tar
+          rm -f game-assets/game.tar
+          test -d game/images || { echo "::error::game/images missing after extract"; exit 1; }
+          test -d game/voice || { echo "::error::game/voice missing after extract"; exit 1; }
+          echo "images: $(ls game/images | wc -l) files"
+          echo "voice:  $(ls game/voice | wc -l) files"
+
+      - name: Cache Ren'Py SDK + renios
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: renpy-sdk
+          key: renpy-sdk-${{ env.RENPY_VERSION }}-arm-renios
+
+      - name: Download Ren'Py SDK + renios
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir renpy-sdk
+          curl -sSL -o sdk.tar.bz2 \
+            "https://www.renpy.org/dl/${RENPY_VERSION}/renpy-${RENPY_VERSION}-sdkarm.tar.bz2"
+          tar xjf sdk.tar.bz2 -C renpy-sdk --strip-components=1
+          rm -f sdk.tar.bz2
+          curl -sSL -o renios.zip \
+            "https://www.renpy.org/dl/${RENPY_VERSION}/renpy-${RENPY_VERSION}-renios.zip"
+          unzip -q renios.zip -d renpy-sdk
+          rm -f renios.zip
+          test -d renpy-sdk/renios || { echo "::error::renios not in expected layout"; exit 1; }
+
+      - name: Generate Xcode project
+        run: |
+          chmod +x renpy-sdk/renpy.sh
+          chmod -R u+x renpy-sdk/lib
+          ./renpy-sdk/renpy.sh launcher ios_create "$PWD/game" "$PWD/ios"
+          ./renpy-sdk/renpy.sh launcher ios_populate "$PWD/game" "$PWD/ios"
+          ls "$PWD/ios"
+
+      - name: Build unsigned .app with xcodebuild
+        run: |
+          cd ios
+          PROJ=$(ls *.xcodeproj | head -1)
+          echo "project: $PROJ"
+          xcodebuild -list -project "$PROJ"
+          SCHEME=$(xcodebuild -list -project "$PROJ" -json | python3 -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')
+          echo "scheme: $SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
+            -quiet build
+
+      - name: Package unsigned ipa
+        run: |
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP" || { echo "::error::no .app produced"; exit 1; }
+          echo "app: $APP"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry AIR-unsigned-iphoneos.ipa Payload
+          ls -lh AIR-unsigned-iphoneos.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIR-iOS-unsigned
+          path: AIR-unsigned-iphoneos.ipa
+          compression-level: 0
+          retention-days: 7
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## iOS 构建结果"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "|---|---|"
+            echo "| 资产版本 | ${{ steps.assets.outputs.md5 }} |"
+            echo "| Ren'Py | ${{ env.RENPY_VERSION }} |"
+            echo "| 产物 | 未签名 ipa（用 Xcode/侧载工具自行签名安装） |"
+          } >> "$GITHUB_STEP_SUMMARY"
