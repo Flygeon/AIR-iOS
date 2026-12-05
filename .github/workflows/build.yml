@@ -147,6 +147,9 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry AIR-unsigned-iphoneos.ipa Payload
           ls -lh AIR-unsigned-iphoneos.ipa
+          echo "--- .app 体积构成 ---"
+          du -sh Payload/*.app
+          du -sh Payload/*.app/* | sort -rh | head -25
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
