@@ -74,3 +74,9 @@ renpy-sdk.tar.bz2
 log.txt
 traceback.txt
 errors.txt
+
+# ── Ren'Py 运行时产物（每次运行重新生成）─────────────────────
+game/cache/
+game/saves/
+game/*.rpyc
+game/*.rpyc.bak
