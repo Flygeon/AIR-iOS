@@ -140,8 +140,9 @@ PY
         log "    重编码音频（耗时较长，可用 SKIP_AUDIO_ENCODE=1 跳过）..."
         enc_voice() {
             f="$1"; out="$2/$(basename "$1")"
-            [ -s "$out" ] || ffmpeg -v error -y -i "$f" -c:a libvorbis -q:a 0 \
-                -ar 44100 -ac 1 "$out" 2>/dev/null
+            # Opus 24k 单声道：比 Vorbis q0 再省 55%，低码率下人声质量更好
+            [ -s "$out" ] || ffmpeg -v error -y -i "$f" -c:a libopus -b:a 24k \
+                -ar 48000 -ac 1 "$out" 2>/dev/null
         }
         enc_stereo() {
             f="$1"; out="$2/$(basename "$1")"
