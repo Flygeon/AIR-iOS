@@ -1,0 +1,145 @@
+name: Build iOS IPA
+
+# 资产存放于自有服务器，不进仓库。
+# 触发: 手动 / 打 tag / 修改 game 目录
+on:
+  workflow_dispatch:
+    inputs:
+      asset_url:
+        description: "游戏资产 tar 的下载地址"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+env:
+  RENPY_VERSION: "8.6.2"
+  SCHEME: "AIR"
+  BUNDLE_ID: "com.example.airios"
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    # iOS 编译必须 macOS + Xcode
+    runs-on: macos-14
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 1. 取游戏资产（来自自有服务器）────────────────────
+      - name: Download game assets
+        env:
+          ASSET_URL: ${{ inputs.asset_url || secrets.ASSET_URL }}
+          ASSET_SHA256: ${{ secrets.ASSET_SHA256 }}
+        run: |
+          if [ -z "$ASSET_URL" ]; then
+            echo "::error::未配置 ASSET_URL（workflow_dispatch 输入或仓库 secret）"
+            exit 1
+          fi
+          echo "下载资产..."
+          curl -fL --retry 3 --retry-delay 5 -o game-assets.tar "$ASSET_URL"
+
+          if [ -n "$ASSET_SHA256" ]; then
+            echo "$ASSET_SHA256  game-assets.tar" | shasum -a 256 -c -
+          fi
+
+          tar -xf game-assets.tar
+          rm -f game-assets.tar
+
+          echo "资产就位："
+          ls -la game | head -20
+          echo "剧本 $(ls game/script/*.rpy 2>/dev/null | wc -l) / 图像 $(find game/images -name '*.webp' 2>/dev/null | wc -l)"
+
+      # ── 2. 安装 Ren'Py SDK ────────────────────────────────
+      - name: Cache Ren'Py SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: renpy-sdk
+          key: renpy-sdk-${{ env.RENPY_VERSION }}
+
+      - name: Download Ren'Py SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fSL -o sdk.tar.bz2 \
+            "https://www.renpy.org/dl/${RENPY_VERSION}/renpy-${RENPY_VERSION}-sdk.tar.bz2"
+          mkdir -p renpy-sdk
+          tar xjf sdk.tar.bz2 -C renpy-sdk --strip-components=1
+          rm -f sdk.tar.bz2
+
+      - name: Verify SDK
+        run: |
+          chmod +x renpy-sdk/renpy.sh
+          ./renpy-sdk/renpy.sh --version
+
+      # ── 3. 生成 Xcode 工程 ────────────────────────────────
+      - name: Create Xcode project
+        env:
+          RENIOS_XCODE_DIR: ${{ github.workspace }}/xcode
+        run: |
+          mkdir -p "$RENIOS_XCODE_DIR"
+          # Ren'Py 的 ios_create 需要指定工程父目录与项目名
+          ./renpy-sdk/renpy.sh "$PWD/game" ios_create \
+            --name "$SCHEME" \
+            --dest "$RENIOS_XCODE_DIR" 2>&1 | tee ios-create.log || true
+
+          echo "--- 生成的工程 ---"
+          find "$RENIOS_XCODE_DIR" -maxdepth 2 -name "*.xcodeproj" -print
+          ls -la "$RENIOS_XCODE_DIR" || true
+
+      # ── 4. 编译（无签名）──────────────────────────────────
+      - name: Build with xcodebuild
+        run: |
+          PROJ=$(find "$RENIOS_XCODE_DIR" -maxdepth 2 -name "*.xcodeproj" | head -1)
+          if [ -z "$PROJ" ]; then
+            echo "::error::未生成 Xcode 工程，检查 ios-create.log"
+            cat ios-create.log || true
+            exit 1
+          fi
+          echo "工程: $PROJ"
+
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            build 2>&1 | tee xcodebuild.log | tail -40
+
+      # ── 5. 打成未签名 IPA ─────────────────────────────────
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then
+            echo "::error::未找到 .app 产物"
+            exit 1
+          fi
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry AIR-unsigned.ipa Payload
+          ls -lh AIR-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIR-unsigned-ipa
+          path: AIR-unsigned.ipa
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ios-create.log
+            xcodebuild.log
+          retention-days: 7

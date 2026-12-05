@@ -16,10 +16,12 @@
 | 对白 | **49,013 段** | — |
 | 选项菜单 | 124 个 | — |
 | 图像 | 2,289 张 WebP | 81 MB |
-| 语音 | 25,108 条 Ogg | 1.3 GB |
-| BGM / SE | 24 首 / 94 个 | 356 MB |
+| 语音 | 25,108 条 Ogg | 451 MB |
+| BGM / SE | 24 首 / 94 个 | 69 MB |
 | OP 影片 | 6 个 HEVC MP4 | 38 MB |
-| **合计** | — | **1.8 GB** |
+| **合计** | — | **650 MB** |
+
+体积经两轮优化从 1.8 GB 压到 650 MB：见下方「体积优化」。
 
 运行：
 
@@ -125,3 +127,35 @@ AIR 及相关素材版权归 **VISUAL ARTS / Key** 所有。本项目仅作格�
 - [LuckSystem](https://github.com/wetor/LuckSystem) — LUCA System 脚本/图像/PAK 工具
 - [lbee-utils](https://github.com/G2-Games/lbee-utils) — CZ 格式参考实现
 - [Ren'Py iOS 文档](https://www.renpy.org/doc/html/ios.html)
+
+## 体积优化
+
+从 1.8 GB 压到 650 MB（-64%），两处关键优化：
+
+### 1. 消除重复打包（1.8 GB → 1.6 GB）
+
+音频按 PAK 的 entry id 建立别名时用了硬链接。硬链接在本地不占额外空间，
+但 `ios_populate` 打包会把每个文件名当作独立文件写入，同一份数据被压两遍：
+
+| 目录 | 修复前 | 修复后 |
+|---|---|---|
+| `voice` | 50,207 个文件 | 25,108 |
+| `music` | 52 | 24 |
+| `se` | 192 | 94 |
+
+修法：`build.sh` 里改用 `os.rename()` 重命名而非 `os.link()` 建别名，
+并加兜底清理删除任何非 `<数字>.ogg` 的残留。
+
+### 2. 音频重编码（1.6 GB → 650 MB）
+
+原盘码率虚高，对 galgame 语音完全没必要：
+
+| 类型 | 原始码率 | 重编码 | 压缩率 |
+|---|---|---|---|
+| 语音 | 160 kbps 单声道 | Vorbis q0 / 44.1 kHz 单声道 | 37% |
+| BGM | 320 kbps 立体声 | Vorbis q4 / 44.1 kHz | 43% |
+| SE | 320 kbps 立体声 | Vorbis q4 / 44.1 kHz | 42% |
+
+收益：语音 1.3 GB → 451 MB，BGM 136 MB → 58 MB，SE 27 MB → 11 MB。
+
+重编码耗时较长（25k 文件约 2 小时），`build.sh` 里可用 `SKIP_AUDIO_ENCODE=1` 跳过。

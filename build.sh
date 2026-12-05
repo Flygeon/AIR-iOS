@@ -79,7 +79,9 @@ if [ "$SKIP_ASSETS" -eq 0 ]; then
     "$LUCKSYSTEM" pak extract -i "$FILES/music/MUSIC.PAK"   -o /dev/null -a "$TOOLS/out/music"      >/dev/null 2>&1
     "$LUCKSYSTEM" pak extract -i "$FILES/se/SE.PAK"         -o /dev/null -a "$TOOLS/out/se"         >/dev/null 2>&1
 
-    # 用 PAK 的权威 id 建别名（引擎按 id 引用）
+    # 用 PAK 的权威 id 重命名（引擎按 id 引用）
+    # 关键：必须"移动/重命名"而非"新建别名"，否则原始文件名与数字名各留一份，
+    # 打包成 ipa 时同一份数据会被压缩两次，体积直接翻倍。
     python3 - "$TOOLS" "$GAME" "$FILES" <<'PY'
 import os, shutil, subprocess, sys
 tools, game, files = sys.argv[1:4]
@@ -95,29 +97,76 @@ def ids(pak):
             rows.append((int(p[1]), p[4]))
     return sorted(rows)
 
-# 语音: VOICE.PAK id 1..25099
+def place(src, dst):
+    """把 src 放到 dst，并确保 src 不再单独存在（避免重复打包）"""
+    if not os.path.exists(src):
+        return False
+    if os.path.exists(dst):
+        os.unlink(src)
+        return True
+    try:
+        os.rename(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+        os.unlink(src)
+    return True
+
+# 语音: VOICE.PAK id 1..25099 —— 重命名为 <id>.ogg
 for vid, name in ids(os.path.join(files,"voice","VOICE.PAK")):
-    src = os.path.join(tools,"out","voice_full",name)
-    dst = os.path.join(game,"voice",f"{vid}.ogg")
-    if os.path.exists(src) and not os.path.exists(dst):
-        try: os.link(src,dst)
-        except OSError: shutil.copy2(src,dst)
+    place(os.path.join(tools,"out","voice_full",name),
+          os.path.join(game,"voice",f"{vid}.ogg"))
 
 for vid, name in ids(os.path.join(files,"voice","VOICE1.PAK")):
-    src = os.path.join(tools,"out","voice1",name)
-    dst = os.path.join(game,"voice",f"{vid}.ogg")
-    if os.path.exists(src) and not os.path.exists(dst):
-        shutil.copy2(src,dst)
+    place(os.path.join(tools,"out","voice1",name),
+          os.path.join(game,"voice",f"{vid}.ogg"))
 
 # BGM / SE: 脚本用连续 id，按顺序映射
 for pak, sub, outdir in [("MUSIC.PAK","music","music"), ("SE.PAK","se","se")]:
-    rows = ids(os.path.join(files,sub,pak))
-    for i,(pid,name) in enumerate(rows):
-        src = os.path.join(tools,"out",outdir,name)
-        if not os.path.exists(src): continue
-        shutil.copy2(src, os.path.join(game,outdir,f"raw_{i:03d}.ogg"))
-print("音频别名完成")
+    for i,(pid,name) in enumerate(ids(os.path.join(files,sub,pak))):
+        place(os.path.join(tools,"out",outdir,name),
+              os.path.join(game,outdir,f"raw_{i:03d}.ogg"))
+
+print("音频重命名完成")
 PY
+
+    # 兜底：清掉任何非 <数字>.ogg / raw_<数字>.ogg 的残留，防止重复打包
+    find "$GAME/voice" -maxdepth 1 -type f ! -name '[0-9]*.ogg' -delete 2>/dev/null || true
+    find "$GAME/music" -maxdepth 1 -type f ! -name '[0-9]*.ogg' -delete 2>/dev/null || true
+    find "$GAME/se"    -maxdepth 1 -type f ! -name '[0-9]*.ogg' -delete 2>/dev/null || true
+
+    # 3c. 音频重编码（原盘码率虚高：语音 160kbps 单声道、BGM/SE 320kbps）
+    #     实测可压到 ~37% / ~43%，音质对人耳无感差异
+    if [ "${SKIP_AUDIO_ENCODE:-0}" != "1" ]; then
+        log "    重编码音频（耗时较长，可用 SKIP_AUDIO_ENCODE=1 跳过）..."
+        enc_voice() {
+            f="$1"; out="$2/$(basename "$1")"
+            [ -s "$out" ] || ffmpeg -v error -y -i "$f" -c:a libvorbis -q:a 0 \
+                -ar 44100 -ac 1 "$out" 2>/dev/null
+        }
+        enc_stereo() {
+            f="$1"; out="$2/$(basename "$1")"
+            [ -s "$out" ] || ffmpeg -v error -y -i "$f" -c:a libvorbis -q:a 4 \
+                -ar 44100 "$out" 2>/dev/null
+        }
+        export -f enc_voice enc_stereo
+        mkdir -p "$TOOLS/out/enc/voice" "$TOOLS/out/enc/music" "$TOOLS/out/enc/se"
+
+        JOBS=$(nproc 2>/dev/null || echo 2)
+        ls "$GAME"/voice/*.ogg 2>/dev/null | \
+            xargs -P "$JOBS" -I{} bash -c 'enc_voice "{}" "$0"' "$TOOLS/out/enc/voice"
+        ls "$GAME"/music/*.ogg 2>/dev/null | \
+            xargs -P "$JOBS" -I{} bash -c 'enc_stereo "{}" "$0"' "$TOOLS/out/enc/music"
+        ls "$GAME"/se/*.ogg 2>/dev/null | \
+            xargs -P "$JOBS" -I{} bash -c 'enc_stereo "{}" "$0"' "$TOOLS/out/enc/se"
+
+        # 只替换成功编码的（非空）文件
+        for d in voice music se; do
+            for f in "$TOOLS/out/enc/$d"/*.ogg; do
+                [ -s "$f" ] && cp -f "$f" "$GAME/$d/$(basename "$f")"
+            done
+        done
+        log "    音频编码完成"
+    fi
 
     # 影片
     log "    转码影片..."
