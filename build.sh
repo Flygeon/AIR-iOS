@@ -203,11 +203,25 @@ image img_65001 = Solid("#ffffff")
 EOF
 
 # ── 5. 校验 ────────────────────────────────────────────────
-log "5/5 Ren'Py lint"
-if [ -x "$ROOT/renpy-sdk/renpy-8.6.2-sdk/renpy.sh" ]; then
-    "$ROOT/renpy-sdk/renpy-8.6.2-sdk/renpy.sh" "$GAME" lint 2>&1 | tail -20 || true
+# iOS 的 app 包是只读的，Ren'Py 无法在设备上把 .rpy 编译成 .rpyc。
+# 必须在打包前于构建机完成编译，否则启动时报 LabelNotFound: 'start'。
+RENPY_SH="$ROOT/renpy-sdk/renpy-8.6.2-sdk/renpy.sh"
+if [ -x "$RENPY_SH" ]; then
+    log "4.5/5 编译 .rpyc（iOS 只读包必需）"
+    "$RENPY_SH" "$GAME" compile 2>&1 | tail -5 || true
+
+    miss=0
+    for f in "$GAME"/*.rpy "$GAME"/script/*.rpy; do
+        [ -e "$f" ] || continue
+        [ -f "${f}c" ] || { echo "  !! 缺少编译产物: ${f}c"; miss=$((miss+1)); }
+    done
+    [ "$miss" -eq 0 ] || die "有 $miss 个 .rpy 未编译成 .rpyc"
+    log "    .rpyc 齐全"
+
+    log "5/5 Ren'Py lint"
+    "$RENPY_SH" "$GAME" lint 2>&1 | tail -20 || true
 else
-    log "    未找到 SDK，跳过 lint（可从 https://www.renpy.org/dl/8.6.2/ 下载）"
+    log "    未找到 SDK，跳过编译与 lint（可从 https://www.renpy.org/dl/8.6.2/ 下载）"
 fi
 
 log "完成。运行: ./renpy-sdk/renpy-8.6.2-sdk/renpy.sh $GAME"

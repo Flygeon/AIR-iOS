@@ -17,8 +17,8 @@ init -2 python:
 
     # ── 性能（移动端关键）──────────────────────────────
     config.image_cache_size = 32
-    config.image_cache_size_mb = 200
-    config.predict_statements = 4
+    config.image_cache_size_mb = 64
+    config.predict_statements = 0
     config.hard_rollback_limit = 100
     config.rollback_length = 128
 
@@ -35,6 +35,45 @@ init -2 python:
 
     # ── 语音 ───────────────────────────────────────────
     config.voice_filename_format = "voice/{filename}.ogg"
+
+    # ── 崩溃诊断（iOS 上 logdir 指向只读的 app 包，日志会丢失）──
+    import sys as _sys
+    import traceback as _traceback
+
+    def _air_dump_error(exc_type, exc_value, exc_tb):
+        try:
+            import os as _os
+            target = _os.path.join(config.savedir, "air_crash.txt")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write("AIR iOS crash report\n")
+                f.write("=" * 60 + "\n")
+                _traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
+        except Exception:
+            pass
+
+    _air_original_hook = _sys.excepthook
+
+    def _air_excepthook(t, v, tb):
+        _air_dump_error(t, v, tb)
+        try:
+            _air_original_hook(t, v, tb)
+        except Exception:
+            pass
+
+    _sys.excepthook = _air_excepthook
+
+    def _air_crash_handler(te):
+        try:
+            import os as _os
+            with open(_os.path.join(config.savedir, "air_crash.txt"), "w", encoding="utf-8") as f:
+                f.write("AIR iOS crash report\n")
+                f.write("=" * 60 + "\n")
+                f.write(str(te))
+        except Exception:
+            pass
+        return False
+
+    config.exception_handler = _air_crash_handler
 
 ## 语言支持：日/英/简中
 define config.language = "japanese"
