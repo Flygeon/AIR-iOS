@@ -28,7 +28,7 @@ init -2 python:
 
     # ── 触控友好 ───────────────────────────────────────
     config.rollback_enabled = True
-    config.developer = True
+    config.developer = False
     config.quit_action = Quit(confirm=True)
 
     # ── 文本显示 ───────────────────────────────────────
