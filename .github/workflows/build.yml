@@ -114,6 +114,25 @@ jobs:
           rm -f renios.zip
           test -d renpy-sdk/renios || { echo "::error::renios not in expected layout"; exit 1; }
 
+      - name: Patch 00build.rpy (iOS 上 build 命名空间的 renpy 解析为 bool)
+        run: |
+          BUILD_RPY="$GITHUB_WORKSPACE/renpy-sdk/renpy/common/00build.rpy"
+          test -f "$BUILD_RPY" || { echo "::warning::00build.rpy not found"; exit 0; }
+          python3 - "$BUILD_RPY" <<'PYEOF'
+          import sys
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          old = '("game/" + renpy.script.BYTECODE_FILE, "all"),'
+          new = '("game/" + getattr(getattr(renpy, "script", None), "BYTECODE_FILE", "cache/bytecode-312.rpyb"), "all"),'
+          if old in s:
+              open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+              print("patched 00build.rpy")
+          else:
+              print("already patched or pattern absent")
+          PYEOF
+          rm -f "$GITHUB_WORKSPACE/renpy-sdk/renpy/common/00build.rpyc"
+          echo "removed stale 00build.rpyc so it recompiles"
+
       - name: Generate Xcode project
         run: |
           chmod +x renpy-sdk/renpy.sh
