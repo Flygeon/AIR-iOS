@@ -4,7 +4,7 @@ name: Build iOS (unsigned)
 #   SERVER_HOST     — 服务器地址（日志中自动打码）
 #   SERVER_USER     — SSH 用户
 #   SERVER_SSH_KEY  — SSH 私钥
-#   ASSET_TAR_PATH  — 服务器上资产 tar 的绝对路径
+#   资产 tar 固定为 /home/admin/air-ios-assets/AIR-IOS-game.tar（原 ASSET_TAR_PATH secret 已停用）
 on:
   workflow_dispatch:
   push:
@@ -31,9 +31,9 @@ jobs:
           HOST: ${{ secrets.SERVER_HOST }}
           USER: ${{ secrets.SERVER_USER }}
           KEY: ${{ secrets.SERVER_SSH_KEY }}
-          TAR: ${{ secrets.ASSET_TAR_PATH }}
+          TAR: /home/admin/air-ios-assets/AIR-IOS-game.tar
         run: |
-          for v in HOST USER KEY TAR; do
+          for v in HOST USER KEY; do
             if [ -z "${!v}" ]; then
               echo "::error::Secret $v is not set"
               exit 1
@@ -62,7 +62,7 @@ jobs:
       - name: Resolve asset checksum
         id: assets
         env:
-          TAR: ${{ secrets.ASSET_TAR_PATH }}
+          TAR: /home/admin/air-ios-assets/AIR-IOS-game.tar
         run: |
           MD5=$(ssh assetserver "md5sum '$TAR'" | awk '{print $1}')
           echo "md5=$MD5" >> "$GITHUB_OUTPUT"
@@ -77,7 +77,7 @@ jobs:
       - name: Fetch assets from server
         if: steps.asset-cache.outputs.cache-hit != 'true'
         env:
-          TAR: ${{ secrets.ASSET_TAR_PATH }}
+          TAR: /home/admin/air-ios-assets/AIR-IOS-game.tar
         run: |
           mkdir -p game-assets
           scp -q assetserver:"$TAR" game-assets/game.tar
