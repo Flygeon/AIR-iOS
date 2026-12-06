@@ -17,25 +17,21 @@ init -2 python:
 
     # ── 性能（移动端关键）──────────────────────────────
     config.image_cache_size = 32
-    config.image_cache_size_mb = 512
-    config.predict_statements = 12
+    config.image_cache_size_mb = 200
+    config.predict_statements = 4
     config.hard_rollback_limit = 100
     config.rollback_length = 128
 
     # ── 移动端适配 ─────────────────────────────────────
     config.screen_width = 1280
     config.screen_height = 720
-    config.physical_width = 1280
-    config.physical_height = 720
 
     # ── 触控友好 ───────────────────────────────────────
     config.rollback_enabled = True
-    config.developer = False
+    config.developer = True
     config.quit_action = Quit(confirm=True)
 
     # ── 文本显示 ───────────────────────────────────────
-    config.default_text_cps = 40
-    config.default_afm_time = 10
 
     # ── 语音 ───────────────────────────────────────────
     config.voice_filename_format = "voice/{filename}.ogg"

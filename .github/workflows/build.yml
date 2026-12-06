@@ -123,6 +123,16 @@ jobs:
           ./renpy.sh launcher ios_populate "$GITHUB_WORKSPACE/game" "$GITHUB_WORKSPACE/ios"
           ls "$GITHUB_WORKSPACE/ios"
 
+      - name: Enable file sharing (export Ren'Py logs)
+        run: |
+          PLIST="$GITHUB_WORKSPACE/ios/Info.plist"
+          test -f "$PLIST" || { echo "::warning::Info.plist not found"; exit 0; }
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$PLIST" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :UIFileSharingEnabled true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :LSSupportsOpeningDocumentsInPlace true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" "$PLIST"
+
       - name: Build unsigned .app with xcodebuild
         run: |
           cd ios
