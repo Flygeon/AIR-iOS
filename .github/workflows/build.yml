@@ -123,6 +123,20 @@ jobs:
           ./renpy.sh launcher ios_populate "$GITHUB_WORKSPACE/game" "$GITHUB_WORKSPACE/ios"
           ls "$GITHUB_WORKSPACE/ios"
 
+          # 关键修复：Ren'Py 的 path_to_gamedir 按候选顺序 [app名, game, data, ...]
+          # 取第一个"存在"的目录。ios_populate 会生成 base/game/（内含 cache 和
+          # script_version.txt），于是 gamedir 被解析成 base/game/，
+          # 而游戏脚本实际在 base/ 根目录 —— 结果所有脚本都加载不到，
+          # 启动时报 LabelNotFound: could not find label 'start'。
+          if [ -d "$GITHUB_WORKSPACE/ios/base/game" ]; then
+            echo "--- 删除前 base/game/ 内容 ---"
+            ls -la "$GITHUB_WORKSPACE/ios/base/game"
+            rm -rf "$GITHUB_WORKSPACE/ios/base/game"
+            echo "removed ios/base/game (would break gamedir resolution)"
+          fi
+          echo "--- base/ 根目录脚本 ---"
+          ls "$GITHUB_WORKSPACE"/ios/base/*.rpyc | head -10
+
       - name: Enable file sharing (export Ren'Py logs)
         run: |
           PLIST="$GITHUB_WORKSPACE/ios/Info.plist"
